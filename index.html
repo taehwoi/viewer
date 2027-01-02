@@ -1,0 +1,112 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content="noindex,nofollow"><title>viewer</title>
+<style>body{background:#111;color:#ddd;font:13px monospace;margin:0;padding:12px}
+#all{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.game{cursor:pointer}.game:hover{outline:2px solid #888}
+.screen{position:relative;aspect-ratio:135/225;background:#000}
+.screen canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
+.tap{position:absolute;width:11.12%;height:6.67%;box-sizing:border-box;border:2px solid #ff0;display:none}
+.text{white-space:pre;overflow:hidden;margin:4px 0 0}
+body.one #all{display:block}body.one .game{display:none}
+body.one .game.on{display:flex;gap:24px;outline:none}
+body.one .on .screen{height:calc(100vh - 24px)}body.one .on .text{font-size:16px}
+nav{margin:0 0 10px}nav a{color:#888;margin-right:16px;font-size:15px;text-decoration:none}nav a.on{color:#fff}
+#board{display:none;overflow-x:auto}body.board #board{display:block}body.board #all,body.one nav{display:none!important}
+.pager button{background:#222;color:#888;border:1px solid #444;border-radius:6px;padding:7px 13px;margin:12px 8px 0 0;font:inherit;cursor:pointer}.pager button.on{color:#fff;border-color:#888}
+.growth{margin:24px 0 16px}.growth p{margin:0 0 8px;font-size:15px}.growth .plot{position:relative}.growth svg{display:block;touch-action:pan-y}.growth text{fill:#888;font-size:12px}
+.growth button{background:none;color:#ddd;border:0;padding:5px 14px 5px 0;font:inherit;cursor:pointer}.growth button[aria-pressed=false]{color:#666;text-decoration:line-through}
+.growth i{display:inline-block;width:14px;height:2px;margin-right:6px;vertical-align:middle}.growth .tip{position:absolute;top:8px;background:#222;border:1px solid #444;border-radius:6px;padding:8px 10px;pointer-events:none;white-space:nowrap;color:#aaa}.growth .tip b{color:#fff}
+#board table{border-collapse:collapse;font-size:15px}#board th,#board td{padding:5px 12px;text-align:right;border-bottom:1px solid #2a2a2a}
+#board th{color:#888;font-weight:normal}#board td:nth-child(2),#board th:nth-child(2){text-align:left}#board .old{color:#777}#board td:last-child,#board th:last-child{text-align:left;color:#aaa;min-width:230px}
+@media(min-width:1000px){#all{grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}.text{font-size:11px}}
+@media(max-width:600px){#all{grid-template-columns:1fr;gap:8px}
+body:not(.one) .screen{display:none}
+body:not(.one) .game{background:#222;border-radius:8px;padding:10px 12px}
+.text{font-size:16px;margin:0;white-space:pre-wrap}
+body.one .game.on{display:block}body.one .on .screen{height:auto;width:min(100%,calc((100dvh - 24px)*.6));margin:0 auto 12px}}form{display:flex;flex-wrap:wrap;gap:8px;margin-top:25vh}input,button{font:inherit;font-size:16px;padding:10px 12px;background:#222;color:#eee;border:1px solid #444;border-radius:6px;min-width:0}#state{float:right;color:#888}.one #state{display:none}[hidden]{display:none!important}</style>
+<form id=door><input id=word type=password placeholder=password autocomplete=current-password><button>open</button><span id=bad></span></form>
+<main id=main hidden><nav><span id=state></span><a href="#" id=games>games</a><a href="#board" id=leaders>leaderboard</a></nav><div id=board><table id=table></table><div id=pages></div><p id=when></p><div id=curves></div></div><div id=all></div></main>
+<script>
+// growth(curves): the score of each run against its steps, as an element. curves: {run: {color: slot, points: [[million steps, score], ...]}}
+const INKS=['#338ced','#e76624','#00a888','#d28e05','#e24d8b','#0aac23','#9887ef','#eb6263'],hiddenRuns=new Set();
+function growth(curves){const NS='http://www.w3.org/2000/svg',box=document.createElement('div');box.className='growth';
+const make=(tag,set,into,text)=>{const e=document.createElementNS(NS,tag);for(const k in set)e.setAttribute(k,set[k]);if(text!==undefined)e.textContent=text;if(into)into.append(e);return e};
+const runs=Object.keys(curves).sort((a,b)=>curves[b].points.at(-1)[1]-curves[a].points.at(-1)[1]);
+const draw=()=>{box.replaceChildren();if(!runs.length)return;const on=runs.filter(r=>!hiddenRuns.has(r));
+const title=document.createElement('p');title.textContent='Growth of the eight best runs in training: score by million steps. Used items are only counted here, so the score can differ a little from the table.';box.append(title);
+const legend=document.createElement('div');legend.className='legend';box.append(legend);
+runs.forEach(r=>{const b=document.createElement('button'),key=document.createElement('i');key.style.background=INKS[curves[r].color];b.setAttribute('aria-pressed',!hiddenRuns.has(r));b.append(key,r);
+b.onclick=()=>{hiddenRuns.has(r)?hiddenRuns.delete(r):hiddenRuns.add(r);draw()};legend.append(b)});
+const W=Math.min(1100,Math.max(320,(document.documentElement.clientWidth||800)-24)),H=W<600?260:340,L=34,B=24,T=10,RIGHT=W<600?8:20;
+const all=on.flatMap(r=>curves[r].points);if(!all.length)return;
+const X0=Math.floor(Math.min(...all.map(p=>p[0]))),X1=Math.max(...all.map(p=>p[0])),Y0=Math.floor(Math.min(...all.map(p=>p[1]))/5)*5,Y1=Math.ceil(Math.max(...all.map(p=>p[1]))/5)*5;
+const x=v=>L+(v-X0)/Math.max(.5,X1-X0)*(W-L-RIGHT),y=v=>T+(Y1-v)/Math.max(1,Y1-Y0)*(H-T-B);
+const plot=document.createElement('div');plot.className='plot';box.append(plot);
+const svg=make('svg',{width:W,height:H,role:'img','aria-label':'Score of each run by million steps; the table below has the newest values'},plot);
+const step=Y1-Y0>40?10:5;for(let v=Y0;v<=Y1;v+=step){make('line',{x1:L,x2:W-RIGHT,y1:y(v),y2:y(v),stroke:'#2a2a2a'},svg);make('text',{x:L-6,y:y(v)+4,'text-anchor':'end'},svg,v)}
+const wide=[1,2,5,10,20].find(s=>(X1-X0)/s<=(W<600?6:12))||20;for(let v=Math.ceil(X0/wide)*wide;v<=X1;v+=wide)make('text',{x:x(v),y:H-6,'text-anchor':'middle'},svg,v+'m');
+on.forEach(r=>{const P=curves[r].points,ink=INKS[curves[r].color];make('path',{d:P.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1)).join(''),fill:'none',stroke:ink,'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'},svg);
+make('circle',{cx:x(P.at(-1)[0]),cy:y(P.at(-1)[1]),r:4,fill:ink,stroke:'#111','stroke-width':2},svg)});
+const hair=make('line',{y1:T,y2:H-B,stroke:'#888',visibility:'hidden'},svg),tip=document.createElement('div');tip.className='tip';tip.hidden=true;plot.append(tip);
+const stops=[...new Set(all.map(p=>p[0]))].sort((a,b)=>a-b);
+svg.onpointermove=e=>{const at=e.clientX-svg.getBoundingClientRect().left,stop=stops.reduce((a,b)=>Math.abs(x(b)-at)<Math.abs(x(a)-at)?b:a);hair.setAttribute('x1',x(stop));hair.setAttribute('x2',x(stop));hair.setAttribute('visibility','visible');
+const rows=on.map(r=>[r,curves[r].points.find(p=>p[0]===stop)]).filter(q=>q[1]).sort((a,b)=>b[1][1]-a[1][1]);tip.replaceChildren(stop+'m steps');
+rows.forEach(([r,p])=>{const d=document.createElement('div'),key=document.createElement('i'),v=document.createElement('b');key.style.background=INKS[curves[r].color];v.textContent=p[1].toFixed(1);d.append(key,v,' '+r);tip.append(d)});
+tip.hidden=false;const w=tip.offsetWidth,to=x(stop)+12;tip.style.left=Math.max(0,to+w>W?x(stop)-w-12:to)+'px'};
+svg.onpointerleave=()=>{tip.hidden=true;hair.setAttribute('visibility','hidden')}};
+draw();return box}
+
+const $=i=>document.getElementById(i);let word='',D=null,next=null,began=0,films=[],notes=[];const small=matchMedia('(max-width:600px)'),games=[];
+// files are written by: openssl enc -aes-256-cbc -pbkdf2 -iter 300000 -salt
+async function unseal(b){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(word),'PBKDF2',false,['deriveBits']);
+const k=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:b.slice(8,16),iterations:300000},base,384));
+const key=await crypto.subtle.importKey('raw',k.slice(0,32),'AES-CBC',false,['decrypt']);
+return crypto.subtle.decrypt({name:'AES-CBC',iv:k.slice(32)},key,b.slice(16))}
+async function load(name){const a=await fetch(name,{cache:'no-cache'});if(!a.ok)throw Error(a.status);return new Uint8Array(await a.arrayBuffer())}
+async function text(b){return JSON.parse(await new Response(new Blob([await unseal(b)]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}
+
+const one=()=>/^#\d+$/.test(location.hash)?+location.hash.slice(1):null,onBoard=()=>location.hash==='#board'||!!D&&!D.shorts.length;
+const length=()=>D.ticks/D.rate,now=()=>((Date.now()-began)/1000)%length()*D.rate;
+// the newest entry of a list of [tick, text] at this moment
+function at(list){const t=now();let s='';for(const[k,v]of list){if(k>t)break;s=v}return s}
+// the screens of a game, fetched once when it is first looked at
+function film(i){if(films[i])return films[i].list;const f=films[i]={},d=D;load(d.stamp+'-'+i+'.bin').then(unseal).then(b=>{const v=new DataView(b),list=[];
+for(let p=0;p<b.byteLength;){const n=v.getUint32(p+8,true),dx=v.getInt16(p+4,true);list.push({tick:v.getUint16(p,true),tap:v.getUint8(p+2)<255?[v.getUint8(p+2),v.getUint8(p+3)]:null,whole:dx===-999,dx:dx===-999?0:dx,dy:v.getInt16(p+6,true),data:new Blob([new Uint8Array(b,p+12,n)],{type:'image/webp'})});p+=12+n}
+f.list=list}).catch(()=>{if(D===d)delete films[i]})}
+function note(i){if(notes[i])return notes[i].list;const f=notes[i]={},d=D;load(d.stamp+'-'+i+'t.bin').then(text).then(v=>{f.list=v}).catch(()=>{if(D===d)delete notes[i]})}
+function picture(data){if(window.createImageBitmap)return createImageBitmap(data);const m=new Image(),u=URL.createObjectURL(data);m.src=u;return m.decode().then(()=>{URL.revokeObjectURL(u);return m})}
+// every screen is the one before, shifted, with the changed pixels drawn over it
+async function paint(g,i){const list=film(i);if(!list||g.busy)return;const t=now();let k=-1;while(k+1<list.length&&list[k+1].tick<=t)k++;if(k<0||(g.stamp===D.stamp&&g.at===k))return;
+let from=g.stamp===D.stamp&&g.at<k?g.at+1:0;for(let j=k;j>=from;j--)if(list[j].whole){from=j;break}
+g.busy=true;const stamp=D.stamp;try{const P=await Promise.all(list.slice(from,k+1).map(s=>picture(s.data)));
+P.forEach((p,j)=>{const s=list[from+j];g.ink.globalCompositeOperation='copy';if(!s.whole&&(s.dx||s.dy))g.ink.drawImage(g.canvas,s.dx,s.dy);g.ink.globalCompositeOperation='source-over';g.ink.drawImage(p,0,0)});
+g.stamp=stamp;g.at=k;const tap=list[k].tap;g.tap.style.display=tap?'block':'none';if(tap){g.tap.style.left=tap[0]/1.35+'%';g.tap.style.top=tap[1]/2.25+'%'}}finally{g.busy=false}}
+function add(i){const el=document.createElement('div');el.className='game';el.innerHTML='<div class=screen><canvas width=135 height=225></canvas><div class=tap></div></div><pre class=text></pre>';
+el.onclick=()=>{location.hash=one()===null?i:''};$('all').append(el);const canvas=el.querySelector('canvas');games.push({el,canvas,ink:canvas.getContext('2d'),tap:el.querySelector('.tap'),text:el.querySelector('.text'),at:-1})}
+function row(values,tag,name){const tr=$('table').insertRow();tr.className=name;values.forEach((v,i)=>{const c=document.createElement(tag);c.textContent=v;tr.append(c)})}
+let sheet=0;const SHEET=20;let done=false;
+// shows or hides the models that are no longer in training
+function doneToggle(rows,again){const b=document.createElement('button');b.textContent=(done?'hide':'show')+' done ('+rows.filter(r=>!r.live).length+')';b.className=done?'on':'';b.setAttribute('aria-pressed',done);b.onclick=()=>{done=!done;sheet=0;again()};return b}
+// buttons for 20 rows at a time
+function pager(count,again){const p=document.createElement('p');p.className='pager';for(let k=0;k*SHEET<count;k++){const b=document.createElement('button');
+b.textContent=(k*SHEET+1)+'-'+Math.min(count,(k+1)*SHEET);b.className=k===sheet?'on':'';b.onclick=()=>{sheet=k;again()};p.append(b)}return p}
+function board(){const d=D,R=d.board.rows.filter(r=>done||r.live),T=R.filter(r=>r.run.startsWith('teacher')),S=R.filter(r=>!r.run.startsWith('teacher'));sheet=Math.max(0,Math.min(sheet,Math.ceil(S.length/SHEET)-1));const pages=pager(S.length,board);pages.append(doneToggle(d.board.rows,board));$('pages').replaceChildren(pages);
+const cells=(r,i)=>[i+1,(r.name||r.run)+(r.live?'':r.steps>=1e7?' (done)':' (stopped)'),(r.steps/1e6).toFixed(1)+'m',r.score.toFixed(1),r.explore,r.descend,r.fight,r.items+(r.judged?'':'*'),r.falls.toFixed(2),(r.floor||0).toFixed(2),r.note||''];
+$('table').replaceChildren();row(['#','model','steps','score','explore','stairs','fight','items','falls','floor','note'],'th','');
+S.forEach((r,i)=>Math.floor(i/SHEET)===sheet&&row(cells(r,i),'td',r.live?'':'old'));
+if(sheet===0){row(['','teachers'],'th','');T.forEach((r,i)=>row(cells(r,i),'td',r.live?'':'old'))}
+}
+function start(d){D=d;next=null;films=[];notes=[];began=Date.now();while(games.length<d.shorts.length)add(games.length);while(games.length>d.shorts.length)games.pop().el.remove();$('games').hidden=!d.shorts.length;
+board();$('curves').replaceChildren(growth(d.board.curves||{}));
+$('when').textContent='Updated '+d.board.time+'. Score 0 to 100, mean of five seeds, newest 500k steps; 100 is the first five floors played with care. Stairs: each floor left by the stairs counts by the share of it seen, a fall counts 0. Fight and items: at most a fifth for each floor reached by the stairs. Items: half picked up, half used at a fitting moment; * only counted. Floor: the deepest floor of a game, on average.';
+$('state').textContent=d.shorts.length?'recorded '+d.from+'-'+d.to:'published '+d.to;draw()}
+function draw(){if(!D)return;const o=D.shorts.length?one():null;document.body.classList.toggle('one',o!==null);document.body.classList.toggle('board',onBoard());$('games').className=onBoard()?'':'on';$('leaders').className=onBoard()?'on':'';
+games.forEach((g,i)=>g.el.classList.toggle('on',i===o));tick()}
+function tick(){if(!D||document.hidden)return;if(next&&Date.now()-began>=length()*1000){start(next);return}if(onBoard())return;const o=one();
+games.forEach((g,i)=>{if(o!==null&&i!==o)return;const n=o===i&&note(i),t=n?at(n)+'\n\ntap the game: all games\nrecorded '+D.from+'-'+D.to:at(D.shorts[i]);if(g.text.textContent!==t)g.text.textContent=t;if(o===i||!small.matches)paint(g,i).catch(()=>{})})}
+async function look(){if(!word||document.hidden)return;const d=await text(await load('data.bin'));if(!D)start(d);else if(d.stamp!==(next||D).stamp)next=d}
+async function enter(){await look();try{localStorage.word=word}catch{}$('door').hidden=true;$('main').hidden=false}
+$('door').onsubmit=async e=>{e.preventDefault();word=$('word').value.trim();$('bad').textContent='';try{await enter()}catch(x){word='';$('bad').textContent=x.name==='OperationError'?'wrong password':'not reachable'}};
+onhashchange=()=>{draw();scrollTo(0,0)};onkeydown=e=>{if(e.key==='Escape'&&one()!==null)location.hash=''};small.onchange=draw;
+setInterval(tick,100);setInterval(()=>{if(D)look().catch(()=>{})},30000);document.onvisibilitychange=()=>{if(D)look().catch(()=>{})};
+try{word=localStorage.word||''}catch{}if(word)enter().catch(x=>{if(x.name==='OperationError'){word='';try{delete localStorage.word}catch{}}});
+</script></html>
